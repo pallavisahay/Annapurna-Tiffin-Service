@@ -1,0 +1,58 @@
+package com.annapurna.controller;
+
+import com.annapurna.domain.Tiffin;
+import com.annapurna.dto.TiffinDTO;
+import com.annapurna.service.TiffinService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Base64;
+
+@RestController
+@RequestMapping("/api/tiffin")
+@RequiredArgsConstructor
+public class TiffinController {
+
+    private final TiffinService tiffinService;
+
+    @GetMapping("/all")
+    public ResponseEntity<List<TiffinDTO>> allTiffins(@RequestHeader("Authorization") String authHeader) {
+        // Extract customer from JWT
+        String token = authHeader.startsWith("Bearer ") ? authHeader.substring(7) : authHeader;
+        String email = jwtProvider.getEmailFromToken(token);
+        User customer = userService.getByEmail(email);
+
+        if (customer.getRole() != Role.CUSTOMER) {
+            throw new RuntimeException("Only customers can view tiffins.");
+        }
+
+        String customerPincode = customer.getAddress().getPincode();
+
+        // Fetch all tiffins whose vendor's address matches customer's pincode
+        List<Tiffin> tiffins = tiffinRepository.findAll().stream()
+            .filter(t -> t.getVendor().getAddress() != null &&
+                         customerPincode.equals(t.getVendor().getAddress().getPincode()))
+            .toList();
+
+        List<TiffinDTO> dtos = tiffins.stream().map(tiffin -> {
+            TiffinDTO dto = new TiffinDTO();
+            dto.setId(tiffin.getId());
+            dto.setName(tiffin.getName());
+            dto.setDescription(tiffin.getDescription());
+            dto.setPrice(tiffin.getPrice());
+            dto.setVendorName(tiffin.getVendor().getFullName());
+            dto.setCategory(tiffin.getCategory().name());
+
+            if (tiffin.getImage() != null) {
+                String base64 = Base64.getEncoder().encodeToString(tiffin.getImage());
+                dto.setImageUrl("data:image/jpeg;base64," + base64);
+            }
+            return dto;
+        }).toList();
+
+        return ResponseEntity.ok(dtos);
+    }
+
+}
